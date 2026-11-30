@@ -9,7 +9,8 @@
 # Exits 1 if any check fails, 2 on an unknown mode. Compression: with no mode
 # (a local preview, which doesn't compress) a missing Content-Encoding is only a
 # note; with a mode (a deployed URL, where the edge compresses) it is a FAIL.
-# Either way the decoded body must match the uncompressed one.
+# Either way the decoded body must match the uncompressed one (the br decode
+# is skipped if this curl can't decode brotli).
 B=${1:?usage: $0 BASE_URL [expect-noindex|expect-indexable]}; B=${B%/}
 MODE=${2:-}
 case "$MODE" in ""|expect-noindex|expect-indexable) ;; *) echo "unknown mode: $MODE"; exit 2;; esac
