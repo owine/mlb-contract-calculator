@@ -1,5 +1,7 @@
 # MLB Contract Calculator
 
+**Live:** <https://mlb-contract-calculator.owine.net>
+
 A calculator for the Competitive Balance Tax (CBT / luxury tax) charge of any MLB contract under Article XXIII of the 2022–2026 Basic Agreement: year-by-year salaries, signing bonuses, club/mutual/vesting/player/dual options with buyouts, opt-outs (including the Valley Charge), earned bonuses, and deferred money (discounted at the Imputed Loan Interest Rate), plus the Article XVI funding requirement.
 
 Pick what happens — options exercised or declined, an opt-out taken — and see the CBT charge season by season, with every line item traced to the CBA rule behind it and a callout for every result that depends on an interpretation. Presets reproduce the published figures for real contracts (Ohtani, Scherzer, Snell, Bregman, Guerrero Jr., Soto, Bellinger, Tucker, Alonso, Bichette, Jansen, Kim), each with its sources.
