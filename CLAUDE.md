@@ -54,6 +54,7 @@ An assets-only Cloudflare Worker (no Worker script) serves the Vite build at `ml
   - the Worker name and `compatibilityDate`. Keep the date at the oldest installed `workerd` build's date (`pnpm why workerd`, `1.YYYYMMDD.x`).
   - `notFoundHandling: "single-page-application"`: unknown paths get `index.html` with a 200, as `serve -s` did.
   - the Custom Domain, `workersDev: false` and `previewUrls: true`.
+  - Keep this file at the repo root under exactly this name. `cf` treats its presence as "already configured". Without it, `cf deploy` (including in Workers Builds) runs automatic setup and rewrites `vite.config.ts` and `package.json` without asking.
 - `vite.config.ts` includes `cloudflare()` from `@cloudflare/vite-plugin`, which is how `cf` builds a Vite project:
   - `cf deploy` runs `vite build` itself (not the `build` script) and uploads the plugin's Build Output from `.cloudflare/output/`. There is deliberately no `wrangler.jsonc` or `wrangler.config.ts`.
   - The plugin is skipped when `process.env.VITEST` is set: `pnpm test` runs pure functions and needs no Workers runtime. Don't "fix" that conditional, and don't write tests that depend on the Workers runtime.

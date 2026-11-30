@@ -1,7 +1,7 @@
 # Move hosting from the Raspberry Pi to a Cloudflare Worker
 
 Date: 2026-11-30
-Status: approved design, not yet implemented
+Status: implemented on branch feat/cloudflare-worker; cutover pending
 
 ## Goal
 
@@ -78,8 +78,9 @@ Alternatives considered and rejected:
 - `worker.name: "mlb-contract-calculator"`. This must match the Worker name
   Workers Builds is connected to.
 - No `entrypoint`.
-- `compatibilityDate`: the newest date both bundled `workerd` builds support,
-  following the rule documented in `owine/resume`.
+- `compatibilityDate`: the date of the oldest installed `workerd` build
+  (`pnpm why workerd`, version `1.YYYYMMDD.x`); on 2026-11-30 a single
+  workerd, 1.20261123.1, was installed.
 - `workersDev: false`, so there is no second production copy on `workers.dev`.
 - `previewUrls: true`, so each PR gets a preview URL.
 - `observability: { enabled: true }`.
