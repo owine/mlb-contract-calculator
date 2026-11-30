@@ -119,7 +119,7 @@ export default defineConfig(() => {
 .dev.vars*
 ```
 
-- [ ] **Step 6: Verify.** `cloudflare.config.ts` doesn't exist yet, so the build isn't expected to succeed until Task 2. This checks the install and the unaffected gates.
+- [ ] **Step 6: Verify.** `cloudflare.config.ts` doesn't exist until Task 2. The plugin tolerates that: in the 2026-11-30 spike, `pnpm test` (229/229) and even `pnpm run build` passed with `cloudflare()` loaded and no config file. This step checks the install and the existing gates.
 
 ```bash
 rm -rf node_modules && pnpm install --frozen-lockfile \
@@ -332,7 +332,7 @@ LOG=$(mktemp); pnpm run build >/dev/null && (pnpm run preview > "$LOG" 2>&1 &)
 for i in $(seq 60); do grep -q 'localhost:4173' "$LOG" && break; sleep 1; done
 grep -q 'localhost:4173' "$LOG" || { echo "preview did not start"; cat "$LOG"; }
 scripts/check-deploy.sh http://localhost:4173; rc=$?
-lsof -ti tcp:4173 | xargs kill 2>/dev/null; exit $rc
+lsof -ti tcp:4173 | xargs kill 2>/dev/null; pkill -f 'workerd serve' 2>/dev/null; exit $rc
 ```
 
 Expected: every check prints `ok`, the two compression lines print `note … not applied` (the local preview doesn't compress), and the last line is `ALL CHECKS PASSED`.
@@ -604,6 +604,7 @@ Expected: `GET .../builds/workers/{mlb tag}/triggers` lists both triggers with t
 Expected:
 - the `Workers Builds: mlb-contract-calculator` check appears and passes;
 - its preview URL passes `scripts/check-deploy.sh <preview-url> expect-noindex`;
+- if the build log shows `pnpm install` failing on `engine-strict`, the builder's Node doesn't match `.nvmrc` (`26.13.1`). Set the Workers Builds `NODE_VERSION` build variable to match, then retry;
 - after merging, a production build runs and `scripts/check-deploy.sh https://mlb-contract-calculator.owine.net expect-indexable` still passes.
 
 If the noindex check fails, the preview URL format doesn't match `https://:version.:subdomain.workers.dev/*`. Fix the pattern in `public/_headers` in that PR.
