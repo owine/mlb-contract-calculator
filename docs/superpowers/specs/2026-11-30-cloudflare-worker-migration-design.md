@@ -251,11 +251,14 @@ review, and against the live hostname after cutover:
 - `/index.html` redirects to `/`.
 - `/assets/<hashed>.js` returns 200 with
   `Content-Type: application/javascript` (or `text/javascript`) and
-  `Cache-Control: public, max-age=31536000, immutable`.
+  `Cache-Control: public, max-age=31536000, immutable`, unless the `/assets/*`
+  rule was dropped because of the fallback check below.
 - `/` does **not** carry the immutable `Cache-Control`.
 - `/assets/does-not-exist.js` (SPA fallback) does **not** carry the immutable
   `Cache-Control`. If it does, apply the rule in the `public/_headers` section:
-  drop the `/assets/*` rule.
+  drop the `/assets/*` rule. Local `cf dev` (miniflare) and the deployed asset
+  service may match `_headers` differently on fallback responses, so the
+  result on the **preview URL** decides.
 - A brotli or gzip request for the JS bundle returns compressed bytes that
   decode to the file.
 
