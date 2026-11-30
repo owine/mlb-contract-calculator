@@ -90,7 +90,9 @@ Alternatives considered and rejected:
 - `env`: no bindings. With no Worker script there is nothing to bind `ASSETS`
   to. The implementation must check whether `cf` requires or rejects
   `ASSETS: bindings.assets()` for an assets-only Worker, and record the result
-  in a comment in this file.
+  in a comment in this file. The comment should also note that `cf deploy`
+  treats `env` as the complete binding list and deletes any secret not declared
+  there, as `owine/resume` documents.
 
 **`wrangler.config.ts`.** `cf` builds through Wrangler, and these are build-tool
 settings:
@@ -120,8 +122,17 @@ https://:version.:subdomain.workers.dev/*
   loads Google Fonts, so the `fonts.googleapis.com` / `fonts.gstatic.com`
   sources stay.
 - `/assets/*` files are content-hashed by Vite, so long-lived immutable caching
-  is safe. Cloudflare's default would be `public, max-age=0, must-revalidate`.
-  This is the only intentional behaviour change.
+  is safe for real files. Cloudflare's default would be
+  `public, max-age=0, must-revalidate`. This is the only intentional behaviour
+  change.
+- **Condition on the immutable rule.** In SPA mode a request for a *missing*
+  `/assets/*` path returns `index.html`. If `_headers` matches on the request
+  path, that HTML would also be marked immutable for a year. During a deploy's
+  version skew, a browser could then cache HTML under a valid new chunk URL,
+  for example the lazily loaded `CbtBarChart` chunk, and keep it for a year.
+  The verification below checks this. If the fallback response carries the
+  immutable header, remove the `/assets/*` rule and keep Cloudflare's default.
+  SPA fallback parity matters more than the caching gain.
 - The `workers.dev` rule keeps preview URLs out of search indexes. The
   production hostname is a Custom Domain and does not match it. The exact
   placeholder pattern must be checked against the preview URL format Workers
@@ -130,15 +141,33 @@ https://:version.:subdomain.workers.dev/*
 **`package.json`:**
 
 - Add `cf` and `wrangler` as exact-pinned devDependencies, choosing versions
-  published at least 3 days ago (the repo's `minimumReleaseAge`).
+  published at least 3 days ago. That matches the soak the shared Renovate
+  preset applies. Do **not** add `minimumReleaseAge` to `pnpm-workspace.yaml`;
+  its comment explains why.
 - Add scripts `"preview:worker": "cf dev"` and `"deploy": "cf deploy"`.
   `pnpm run dev` stays the Vite dev server.
 
 **`.gitignore`:** add `.wrangler/`.
 
+**`pnpm-workspace.yaml`:**
+
+- Today it has `allowBuilds: {}`, and pnpm 11's default `strictDepBuilds: true`
+  fails an install that hits an unlisted install script. `wrangler` and `cf`
+  bring in `esbuild`, `sharp` and `workerd`, which have install scripts.
+- Deny all three explicitly, as `owine/resume` does:
+  `allowBuilds: { esbuild: false, sharp: false, workerd: false }`. Their native
+  binaries arrive as prebuilt optional dependencies, so the scripts only
+  verify or download. resume runs `cf dev` and `cf deploy` this way.
+- Rewrite the allowlist comment to say what is denied and why.
+- Verify that `pnpm install --frozen-lockfile`, `pnpm run build` and `cf dev`
+  all work with the scripts denied. If one doesn't, allow only the script that
+  is actually needed and say why in the comment.
+
 ### Files removed
 
 - `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `serve.json`
+- `.rsyncignore`: left over from the Pi's rsync-based deploy (commit 5fddbf6).
+  Nothing references it.
 - `.github/workflows/publish.yml`
 - `.github/workflows/release-drafter.yml` and `.github/release-drafter.yml`
 - the `docker-build` job in `.github/workflows/ci.yml`. The `audit` and `test`
@@ -156,7 +185,13 @@ https://:version.:subdomain.workers.dev/*
 - **`CLAUDE.md`:**
   - Replace the Deployment paragraph.
   - Replace the Commit Conventions section's release-drafter material:
-    conventional commits stay, versioning and release notes go.
+    conventional commits stay, versioning and release notes go. This includes
+    the "GitHub Releases is the source of truth" paragraph. Its
+    "(not the app, `vite.config.ts` or the Dockerfile)" aside goes too, but
+    keep the fact that `package.json` `"version"` stays at `0.4.7` and nothing
+    reads it.
+  - Update the Renovate paragraph: it lists `:docker` and "the Dockerfile
+    `npm install -g` custom manager", and neither applies after this change.
   - Remove the Docker command from Commands; add `pnpm run preview:worker`.
   - Update the Key Files list.
 - **`CHANGELOG.md`:** unchanged. It is already frozen at v0.4.7.
@@ -171,6 +206,9 @@ one-time step by the owner.
 - Non-production branches, command `pnpm exec cf workers versions create`.
 - The dashboard build command is empty, because `wrangler.config.ts` supplies
   `pnpm run build`.
+- Build variable `CF_SEND_TELEMETRY=false`. `sendMetrics: false` in
+  `wrangler.config.ts` only turns off Wrangler's telemetry, and `cf` has its own.
+  This matches the repo's opt-out intent; the owner may skip it.
 
 This produces a `Workers Builds: mlb-contract-calculator` check on every PR,
 the same as in `owine/resume`. Making it a required status check in the branch
@@ -215,8 +253,16 @@ review, and against the live hostname after cutover:
   `Content-Type: application/javascript` (or `text/javascript`) and
   `Cache-Control: public, max-age=31536000, immutable`.
 - `/` does **not** carry the immutable `Cache-Control`.
+- `/assets/does-not-exist.js` (SPA fallback) does **not** carry the immutable
+  `Cache-Control`. If it does, apply the rule in the `public/_headers` section:
+  drop the `/assets/*` rule.
 - A brotli or gzip request for the JS bundle returns compressed bytes that
   decode to the file.
+
+- `pnpm run typecheck` passes. `tsconfig.json` has no `include`, so it now
+  also checks `cloudflare.config.ts` and `wrangler.config.ts`, and the
+  `cf/config` and `wrangler/experimental-config` types must resolve.
+  `pnpm run typecheck:engine` and `pnpm test` pass unchanged.
 
 No test-suite change is needed: the engine and UI tests are untouched, and
 hosting is configuration.
