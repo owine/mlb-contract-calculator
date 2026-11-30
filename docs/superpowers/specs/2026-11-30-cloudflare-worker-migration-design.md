@@ -46,7 +46,7 @@ so there is no code to write or maintain:
 
 | `serve` behaviour | Worker equivalent |
 | --- | --- |
-| Five security headers from `serve.json` | `public/_headers` (Vite copies `public/` into `dist/`) |
+| Five security headers from `serve.json` | `public/_headers` (Vite copies `public/` into the build output) |
 | `-s`: unknown paths return `index.html`, 200 | `assets.notFoundHandling: "single-page-application"` |
 | `/index.html` → `/` | default `htmlHandling: "auto-trailing-slash"` |
 | gzip/brotli, ETag | Cloudflare edge, built in |
@@ -90,16 +90,33 @@ Alternatives considered and rejected:
 - `env`: no bindings. With no Worker script there is nothing to bind `ASSETS`
   to. The implementation must check whether `cf` requires or rejects
   `ASSETS: bindings.assets()` for an assets-only Worker, and record the result
-  in a comment in this file. The comment should also note that `cf deploy`
+  in a comment in this file. (Settled by the spike: `cf deploy --dry-run`
+  reports "No bindings found" and succeeds, so no binding.) The comment should
+  also note that `cf deploy`
   treats `env` as the complete binding list and deletes any secret not declared
   there, as `owine/resume` documents.
 
-**`wrangler.config.ts`.** `cf` builds through Wrangler, and these are build-tool
-settings:
+**`vite.config.ts`:** add the Cloudflare Vite plugin, `cloudflare()` from
+`@cloudflare/vite-plugin`, after the existing `tailwindcss()` and `react()`
+plugins.
 
-- `build.command: "pnpm run build"`
-- `assetsDirectory: "./dist"`
-- `sendMetrics: false`
+- This is how `cf` builds a Vite project. `cf build` and `cf deploy` detect
+  Vite, run `vite build` (the framework command, not the `build` script in
+  `package.json`), and read the plugin's Build Output in
+  `.cloudflare/output/v1/`. Without the plugin, `cf deploy --dry-run` fails with
+  "No Build Output found … Check that your Vite config includes cloudflare()".
+  There is therefore **no `wrangler.config.ts` and no `wrangler` dependency**.
+  Those belong to the Wrangler build path that `owine/resume` uses because it
+  isn't a Vite project. `cf init .` generates exactly this setup for a Vite app.
+- Verified in the 2026-11-30 spike:
+  - The build writes the static assets to
+    `.cloudflare/output/v1/workers/default/assets/` (`index.html`, `_headers`,
+    `assets/*`) instead of `dist/`.
+  - `pnpm test` (Vitest loads `vite.config.ts`) still passes, 229/229.
+  - `pnpm run preview` serves the build in the Workers runtime, with
+    `_headers` and SPA handling. That makes it the local verification step.
+  - `pnpm run dev` serves the SPA fallback but not `_headers`. That's fine for
+    development.
 
 **`public/_headers`:**
 
@@ -134,31 +151,34 @@ https://:version.:subdomain.workers.dev/*
 
 **`package.json`:**
 
-- Add `cf` and `wrangler` as exact-pinned devDependencies, choosing versions
-  published at least 3 days ago. That matches the soak the shared Renovate
+- Add `cf` (`1.0.0-rc.6`) and `@cloudflare/vite-plugin` (`2.0.0-rc.5`) as
+  exact-pinned devDependencies, choosing versions published at least 3 days
+  ago. The plugin's `rc.5` came out the day before `cf` `rc.6`, so they are the
+  likeliest tested pair. `rc.6` and `rc.7` were younger than 3 days on
+  2026-11-30. That matches the soak the shared Renovate
   preset applies. Do **not** add `minimumReleaseAge` to `pnpm-workspace.yaml`;
   its comment explains why.
 - Add the script `"deploy": "cf deploy"`, a manual fallback to Workers Builds.
-  No local Worker-preview script: the spike showed that `cf dev` only delegates
-  to Vite ("Delegating to vite"), so it would duplicate `pnpm run dev` without
-  exercising `_headers` or the SPA handling. Preview URLs are the realistic
-  check. `pnpm run dev` stays the Vite dev server.
+  The existing `dev`, `build` and `preview` scripts stay. With the plugin they
+  run through the Workers runtime, and `cf dev` would only delegate to them.
 
-**`.gitignore`:** add `.wrangler/`.
+**`.gitignore`:** add `.cloudflare/` (build output and generated types), plus
+`.wrangler` and `.dev.vars*`, the entries `cf init` adds.
 
 **`pnpm-workspace.yaml`:**
 
 - Today it has `allowBuilds: {}`, and pnpm 11's default `strictDepBuilds: true`
-  fails an install that hits an unlisted install script. `wrangler` and `cf`
-  bring in `esbuild`, `sharp` and `workerd`, which have install scripts.
-- Deny all three explicitly, as `owine/resume` does:
-  `allowBuilds: { esbuild: false, sharp: false, workerd: false }`. Their native
-  binaries arrive as prebuilt optional dependencies, so the scripts only
-  verify or download. resume runs `cf dev` and `cf deploy` this way.
+  fails an install that hits an unlisted install script. `cf` and the Vite
+  plugin bring in `sharp` and `workerd`, which have install scripts. `esbuild`
+  is not in the tree: Vite 8 doesn't use it.
+- Deny both explicitly, as `owine/resume` does:
+  `allowBuilds: { sharp: false, workerd: false }`. Their native binaries
+  arrive as prebuilt optional dependencies, so the scripts only verify or
+  download.
 - Rewrite the allowlist comment to say what is denied and why.
 - Verify that `pnpm install --frozen-lockfile` and `pnpm run build` work with
   the scripts denied, and that `cf deploy` does too. The 2026-11-30 spike
-  installed and built cleanly with all three denied. If anything fails, allow
+  installed, built and passed `cf deploy --dry-run` cleanly with both denied. If anything fails, allow
   only the script that is actually needed and say why in the comment.
 
 ### Files removed
@@ -175,7 +195,7 @@ https://:version.:subdomain.workers.dev/*
 
 - **`renovate.json`:** drop `github>owine/renovate-config:docker`, since no
   Dockerfile is left. `:node` and `:automerge` remain, and they cover
-  `cf`/`wrangler` as npm dependencies.
+  `cf` and `@cloudflare/vite-plugin` as npm dependencies.
 - **`README.md`:** replace the Docker Deployment section with a Deployment
   section covering the Worker, the hostname, previews, and `pnpm run deploy`
   for a manual deploy. State that `ghcr.io/owine/mlb-contract-calculator` is
@@ -192,7 +212,12 @@ https://:version.:subdomain.workers.dev/*
     `npm install -g` custom manager", and neither applies after this change.
   - Remove the Docker command from Commands; add `pnpm run deploy` as a
     manual deploy.
-  - Update the Key Files list.
+  - Update the **Build** command line: the output is now
+    `.cloudflare/output/v1/workers/default/assets/`, not `dist/`. Also add the
+    `pnpm run preview` note: it serves the build in the Workers runtime.
+  - Key Files: one line pointing to the Deployment section for
+    `cloudflare.config.ts`, `public/_headers` and the plugin in
+    `vite.config.ts`.
 - **`CHANGELOG.md`:** unchanged. It is already frozen at v0.4.7.
 - **`package.json` `"version"`:** unchanged at `0.4.7`, as today.
 
@@ -214,11 +239,9 @@ The setup mirrors `oliverwine-resume`'s two triggers exactly:
 | Deploy non-production branches | include `*`, exclude `main` | (empty) | `pnpm exec cf workers versions create` |
 
 - Root directory `/`.
-- The build command is empty, because `wrangler.config.ts` supplies
-  `pnpm run build`.
-- Build variable `CF_SEND_TELEMETRY=false`. `sendMetrics: false` in
-  `wrangler.config.ts` only turns off Wrangler's telemetry, and `cf` has its
-  own.
+- The build command is empty, because `cf deploy` and `cf workers versions
+  create` run `vite build` themselves.
+- Build variable `CF_SEND_TELEMETRY=false`, which turns off `cf`'s telemetry.
 
 A Workers Builds configuration attaches to an existing Worker. The Worker is
 therefore created by the first production deploy (see Cutover), and the
@@ -271,8 +294,8 @@ step 3 passes.
 These run locally before the PR, against the live hostname after cutover, and
 against preview URLs on later PRs. This PR can't get a preview URL, because
 Workers Builds can only be attached once the Worker exists. Locally,
-`wrangler dev` with a throwaway config outside the repo serves `dist/` in the
-asset runtime, as the spike did.
+`pnpm run build && pnpm run preview` serves the build in the Workers runtime.
+Brotli and gzip only apply at the edge.
 
 - `/` returns 200 with `<title>MLB Contract Calculator</title>`.
 - All five security headers are present on `/`, on a deep path such as
@@ -289,8 +312,11 @@ asset runtime, as the spike did.
   not.
 
 - `pnpm run typecheck` passes. `tsconfig.json` has no `include`, so it now
-  also checks `cloudflare.config.ts` and `wrangler.config.ts`, and the
-  `cf/config` and `wrangler/experimental-config` types must resolve.
+  also checks `cloudflare.config.ts`, and the `cf/config` and
+  `@cloudflare/vite-plugin` types must resolve (verified in the spike).
+- `pnpm exec cf deploy --dry-run` completes, reads the assets directory and
+  reports "No bindings found". This settles the `ASSETS`-binding question: none
+  is needed.
   `pnpm run typecheck:engine` and `pnpm test` pass unchanged.
 
 No test-suite change is needed: the engine and UI tests are untouched, and
