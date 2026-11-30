@@ -1,7 +1,8 @@
 # Response headers for every static-asset response (they replace the old
 # server's config). The Worker has no script, so these rules are
-# the only place headers are set. If the app starts loading something from a
-# new origin, add it to the CSP.
+# the only place this app sets headers (the platform adds its own, such as
+# Cache-Control and ETag). If the app starts loading something from a new
+# origin, add it to the CSP.
 #
 # Deliberately no long-lived Cache-Control on /assets/*: rules match the
 # request path, so a missing /assets/x.js (answered with index.html by the

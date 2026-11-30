@@ -34,7 +34,7 @@ export default defineConfig({
     workersDev: false,
     // Preview URLs are a separate surface and stay on: each PR branch gets one
     // from Workers Builds. They live on *.workers.dev, where public/_headers
-    // marks them noindex.
+    // marks them noindex (Cloudflare also adds noindex to Preview URLs itself).
     previewUrls: true,
 
     observability: {
@@ -55,8 +55,9 @@ export default defineConfig({
     // A Custom Domain: Cloudflare creates the DNS record and the certificate.
     // The exact-name record takes precedence over the zone's *.owine.net
     // wildcard (a CNAME to the owine.net tunnel), so the other wildcard
-    // services are unaffected. Applied by `cf deploy`; `cf workers versions
-    // create` (previews) leaves domains alone.
+    // services are unaffected. Applied by `cf deploy`; previews
+    // (`cf workers versions create`) don't apply domains, per the cf
+    // configuration reference.
     domains: ["mlb-contract-calculator.owine.net"],
   },
 });
