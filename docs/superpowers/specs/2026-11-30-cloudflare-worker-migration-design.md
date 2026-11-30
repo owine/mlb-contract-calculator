@@ -111,9 +111,6 @@ settings:
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
-
 https://:version.:subdomain.workers.dev/*
   X-Robots-Tag: noindex
 ```
@@ -121,22 +118,19 @@ https://:version.:subdomain.workers.dev/*
 - The CSP is copied character for character from `serve.json`. The app still
   loads Google Fonts, so the `fonts.googleapis.com` / `fonts.gstatic.com`
   sources stay.
-- `/assets/*` files are content-hashed by Vite, so long-lived immutable caching
-  is safe for real files. Cloudflare's default would be
-  `public, max-age=0, must-revalidate`. This is the only intentional behaviour
-  change.
-- **Condition on the immutable rule.** In SPA mode a request for a *missing*
-  `/assets/*` path returns `index.html`. If `_headers` matches on the request
-  path, that HTML would also be marked immutable for a year. During a deploy's
-  version skew, a browser could then cache HTML under a valid new chunk URL,
-  for example the lazily loaded `CbtBarChart` chunk, and keep it for a year.
-  The verification below checks this. If the fallback response carries the
-  immutable header, remove the `/assets/*` rule and keep Cloudflare's default.
-  SPA fallback parity matters more than the caching gain.
+- **No long-lived cache rule for `/assets/*`.** It was considered and rejected
+  after a spike on 2026-11-30, run under `wrangler dev` 4.168.0 (the Workers
+  asset runtime). `_headers` rules match on the *request* path, so a missing
+  `/assets/does-not-exist.js`, which SPA mode answers with `index.html`, came
+  back as `text/html` with `Cache-Control: public, max-age=31536000, immutable`.
+  During a deploy's version skew, a browser could then cache HTML under a valid
+  chunk URL, such as the lazily loaded `CbtBarChart` chunk, for a year.
+  Cloudflare's default `public, max-age=0, must-revalidate` with an ETag stays.
+  This keeps behaviour unchanged from today: serve sent no `Cache-Control`.
 - The `workers.dev` rule keeps preview URLs out of search indexes. The
-  production hostname is a Custom Domain and does not match it. The exact
-  placeholder pattern must be checked against the preview URL format Workers
-  Builds actually produces, and corrected if it differs.
+  production hostname is a Custom Domain and does not match it. Check the
+  pattern against the preview URL format Workers Builds actually produces, and
+  correct it if it differs.
 
 **`package.json`:**
 
@@ -144,8 +138,11 @@ https://:version.:subdomain.workers.dev/*
   published at least 3 days ago. That matches the soak the shared Renovate
   preset applies. Do **not** add `minimumReleaseAge` to `pnpm-workspace.yaml`;
   its comment explains why.
-- Add scripts `"preview:worker": "cf dev"` and `"deploy": "cf deploy"`.
-  `pnpm run dev` stays the Vite dev server.
+- Add the script `"deploy": "cf deploy"`, a manual fallback to Workers Builds.
+  No local Worker-preview script: the spike showed that `cf dev` only delegates
+  to Vite ("Delegating to vite"), so it would duplicate `pnpm run dev` without
+  exercising `_headers` or the SPA handling. Preview URLs are the realistic
+  check. `pnpm run dev` stays the Vite dev server.
 
 **`.gitignore`:** add `.wrangler/`.
 
@@ -159,9 +156,10 @@ https://:version.:subdomain.workers.dev/*
   binaries arrive as prebuilt optional dependencies, so the scripts only
   verify or download. resume runs `cf dev` and `cf deploy` this way.
 - Rewrite the allowlist comment to say what is denied and why.
-- Verify that `pnpm install --frozen-lockfile`, `pnpm run build` and `cf dev`
-  all work with the scripts denied. If one doesn't, allow only the script that
-  is actually needed and say why in the comment.
+- Verify that `pnpm install --frozen-lockfile` and `pnpm run build` work with
+  the scripts denied, and that `cf deploy` does too. The 2026-11-30 spike
+  installed and built cleanly with all three denied. If anything fails, allow
+  only the script that is actually needed and say why in the comment.
 
 ### Files removed
 
@@ -192,23 +190,39 @@ https://:version.:subdomain.workers.dev/*
     reads it.
   - Update the Renovate paragraph: it lists `:docker` and "the Dockerfile
     `npm install -g` custom manager", and neither applies after this change.
-  - Remove the Docker command from Commands; add `pnpm run preview:worker`.
+  - Remove the Docker command from Commands; add `pnpm run deploy` as a
+    manual deploy.
   - Update the Key Files list.
 - **`CHANGELOG.md`:** unchanged. It is already frozen at v0.4.7.
 - **`package.json` `"version"`:** unchanged at `0.4.7`, as today.
 
 ### Deploy pipeline
 
-Workers Builds is connected in the Cloudflare dashboard. This is a manual,
-one-time step by the owner.
+Workers Builds is configured through the Cloudflare API (`cf` or the
+Cloudflare API MCP), not by hand in the dashboard. As of 2026-11-30:
 
-- Production branch `main`, deploy command `pnpm exec cf deploy`.
-- Non-production branches, command `pnpm exec cf workers versions create`.
-- The dashboard build command is empty, because `wrangler.config.ts` supplies
+- `cf` on the owner's machine and the Cloudflare API MCP are both
+  authenticated to the account.
+- The Cloudflare GitHub app can already read this repository: `config_autofill`
+  for `owine/mlb-contract-calculator` returned its pnpm/Vite setup.
+
+The setup mirrors `oliverwine-resume`'s two triggers exactly:
+
+| Trigger | Branches | Build command | Deploy command |
+| --- | --- | --- | --- |
+| Deploy default branch | include `main` | (empty) | `pnpm exec cf deploy` |
+| Deploy non-production branches | include `*`, exclude `main` | (empty) | `pnpm exec cf workers versions create` |
+
+- Root directory `/`.
+- The build command is empty, because `wrangler.config.ts` supplies
   `pnpm run build`.
 - Build variable `CF_SEND_TELEMETRY=false`. `sendMetrics: false` in
-  `wrangler.config.ts` only turns off Wrangler's telemetry, and `cf` has its own.
-  This matches the repo's opt-out intent; the owner may skip it.
+  `wrangler.config.ts` only turns off Wrangler's telemetry, and `cf` has its
+  own.
+
+A Workers Builds configuration attaches to an existing Worker. The Worker is
+therefore created by the first production deploy (see Cutover), and the
+triggers are created right after it.
 
 This produces a `Workers Builds: mlb-contract-calculator` check on every PR,
 the same as in `owine/resume`. Making it a required status check in the branch
@@ -216,51 +230,63 @@ ruleset is optional and left to the owner.
 
 ### Cutover
 
-Production starts serving from the Worker only once DNS moves. A Custom Domain
-cannot be created while the tunnel's CNAME exists, so the order is:
+**How the hostname is served today** (read through the API on 2026-11-30):
 
-1. Merge the PR. The first `main` build runs `cf deploy`.
-   - Expected: the Custom Domain attach fails, or is left pending, because the
-     tunnel's CNAME still holds the hostname.
-   - Check what `cf deploy` actually does in that case. If it fails the whole
-     deploy, the first production deploy is instead run manually (`pnpm run
-     deploy`) after step 3.
-2. Verify the deployed version on its preview or version URL with the probe
-   checks below.
-3. Remove the `mlb-contract-calculator.owine.net` public hostname from the
-   Cloudflare Tunnel configuration. Delete its DNS record if it remains.
-4. Re-run the deploy, by retrying the build or running `pnpm run deploy`, so
-   `cf deploy` attaches the Custom Domain.
-5. Probe the live hostname. Then stop and remove the container on the Pi, and
-   remove the tunnel ingress rule if the tunnel is locally managed.
+- `mlb-contract-calculator.owine.net` has **no DNS record of its own**.
+- It falls under the proxied wildcard `*.owine.net` CNAME to the `owine.net`
+  tunnel, which is dashboard-managed (`remote_config: true`).
+- That tunnel's wildcard ingress sends `*.owine.net` to `https://owine.net`, a
+  reverse proxy in the owner's container stack that routes this hostname to the
+  mlb container.
 
-Expected downtime is the gap between steps 3 and 4: seconds to about a minute.
+A Workers Custom Domain creates a DNS record for the exact hostname, and an
+exact record takes precedence over the wildcard for that name. **No tunnel or
+DNS edits are needed**, and the other `*.owine.net` services are untouched.
 
-**Rollback:** re-add the tunnel public hostname. The Pi container stays
-runnable until step 5 is confirmed.
+Order:
+
+1. Merge the PR.
+2. Run the first production deploy from `main` on the owner's machine with
+   `pnpm run deploy`. This creates the Worker, uploads the assets and attaches
+   the Custom Domain. From this moment the hostname is served by the Worker.
+   - If the attach is refused because of the wildcard, stop and report.
+     Fallback: give `mlb-contract-calculator.owine.net` a placeholder record,
+     or attach the domain through the API, then deploy again.
+3. Probe the live hostname with the checks below.
+4. Create the Workers Builds configuration (see Deploy pipeline) and confirm a
+   push to `main` deploys.
+5. The owner removes the mlb service, and its reverse-proxy route, from the
+   container stack.
+
+There is no downtime window: the Pi keeps answering until step 2, and the
+Worker answers after it.
+
+**Rollback:** remove the Custom Domain from the Worker, with `cf` or in the
+dashboard. The hostname then falls back to the wildcard and the tunnel. That
+only works while the mlb service is still in the stack, so do step 5 only once
+step 3 passes.
 
 ### Verification
 
-These run locally against `cf dev` before the PR, against a preview URL during
-review, and against the live hostname after cutover:
+These run locally before the PR, against the live hostname after cutover, and
+against preview URLs on later PRs. This PR can't get a preview URL, because
+Workers Builds can only be attached once the Worker exists. Locally,
+`wrangler dev` with a throwaway config outside the repo serves `dist/` in the
+asset runtime, as the spike did.
 
 - `/` returns 200 with `<title>MLB Contract Calculator</title>`.
 - All five security headers are present on `/`, on a deep path such as
-  `/some/deep/route`, and on a hashed asset.
-- `/some/deep/route` returns 200 with the same body as `/`.
-- `/index.html` redirects to `/`.
-- `/assets/<hashed>.js` returns 200 with
-  `Content-Type: application/javascript` (or `text/javascript`) and
-  `Cache-Control: public, max-age=31536000, immutable`, unless the `/assets/*`
-  rule was dropped because of the fallback check below.
-- `/` does **not** carry the immutable `Cache-Control`.
-- `/assets/does-not-exist.js` (SPA fallback) does **not** carry the immutable
-  `Cache-Control`. If it does, apply the rule in the `public/_headers` section:
-  drop the `/assets/*` rule. Local `cf dev` (miniflare) and the deployed asset
-  service may match `_headers` differently on fallback responses, so the
-  result on the **preview URL** decides.
+  `/some/deep/route`, on a hashed asset, and on the `/index.html` redirect.
+- `/some/deep/route` and `/assets/does-not-exist.js` both return 200 with the
+  same body as `/` (SPA fallback, as with `serve -s` today).
+- `/index.html` redirects to `/`. The spike saw a 307; serve sent a 301 chain.
+  Either is fine.
+- `/assets/<hashed>.js` returns 200, `Content-Type: text/javascript`.
+- No response carries `Cache-Control: ... immutable`.
 - A brotli or gzip request for the JS bundle returns compressed bytes that
   decode to the file.
+- The preview URL carries `X-Robots-Tag: noindex`, and the live hostname does
+  not.
 
 - `pnpm run typecheck` passes. `tsconfig.json` has no `include`, so it now
   also checks `cloudflare.config.ts` and `wrangler.config.ts`, and the
