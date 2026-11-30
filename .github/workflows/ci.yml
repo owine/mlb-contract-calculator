@@ -89,8 +89,9 @@ jobs:
           load: true
           tags: mlb-calc:ci
 
-      # Proves the runtime stage works too (serve installed and on PATH,
-      # dist/ copied), not just that the builder stage compiled.
+      # Proves the runtime stage works too (nginx starts as the unprivileged
+      # user with nginx.conf, dist/ copied), not just that the builder stage
+      # compiled.
       - name: Smoke test
         run: |
           docker run -d --name app -p 3000:3000 mlb-calc:ci
@@ -103,3 +104,22 @@ jobs:
             docker logs app
             exit 1
           fi
+          # The behaviour nginx.conf took over from `serve -s` + serve.json:
+          # SPA fallback (a deep route is index.html, 200), the response
+          # headers, and serve's cleanUrls redirect.
+          fail=0
+          code=$(curl -s -o /tmp/deep -w '%{http_code}' http://localhost:3000/some/deep/route)
+          if [ "$code" != 200 ] || ! cmp -s /tmp/deep <(curl -s http://localhost:3000/); then
+            echo "::error::SPA fallback: /some/deep/route returned $code, not index.html"; fail=1
+          fi
+          headers=$(curl -sI http://localhost:3000/ | tr -d '\r')
+          for h in Content-Security-Policy X-Content-Type-Options X-Frame-Options Referrer-Policy Permissions-Policy; do
+            if ! printf '%s\n' "$headers" | grep -qi "^$h: "; then
+              echo "::error::Missing response header $h"; fail=1
+            fi
+          done
+          loc=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost:3000/index.html)
+          if [ "$loc" != "301 http://localhost:3000/index" ]; then
+            echo "::error::/index.html should 301 to /index, got: $loc"; fail=1
+          fi
+          if [ "$fail" != 0 ]; then docker logs app; exit 1; fi

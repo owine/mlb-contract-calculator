@@ -141,6 +141,13 @@ jobs:
           # each other's entries.
           cache-from: type=gha,scope=docker-${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=docker-${{ matrix.platform }}
+          # Never reuse a cached runtime stage. Its `apk add` line only changes
+          # when a pin does, so a cached layer would keep shipping the old
+          # build of an unpinned transitive package (e.g. pcre2) after Alpine
+          # fixed it -- the stale-layer CVE nut-cgi hit. Releases are rare and
+          # that stage takes seconds, so it is rebuilt every time; the builder
+          # stage (pnpm install, vite build) stays cached.
+          no-cache-filters: runtime
 
       - name: Export digest
         env:

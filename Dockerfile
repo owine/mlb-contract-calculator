@@ -33,32 +33,67 @@ COPY . .
 # Build the application
 RUN pnpm run build
 
-# Production stage
-FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
+# Production stage. Plain Alpine plus nginx: the image only serves the static
+# dist/ output, so it carries no Node runtime (and no npm, whose bundled
+# dependencies were most of the old image's scanner findings). Named so
+# publish.yml can exclude it from the build cache (see no-cache-filters there).
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runtime
+
+# Package versions are pinned to Alpine 3.24 repository versions; Renovate
+# extracts these pins natively (datasource `apk`) against the registryUrls
+# branch in renovate.json, and bumps them together in one `alpine packages` PR.
+# - nginx: the server. The two modules come from the same source package, so
+#   all three always move in lockstep.
+# - nginx-mod-http-brotli: serve compressed with brotli as well as gzip.
+# - nginx-mod-http-headers-more: clears the Server header (serve sent none).
+# - zlib, libssl3, libcrypto3: already in the base image, and nginx links all
+#   three. Pinned so the 3.24 repository's fixes (zlib 1.4-r0 for
+#   CVE-2026-4738, openssl 3.5.9-r1) are installed without waiting for a new
+#   alpine:3.24.x image; apk won't upgrade a package the base already has on
+#   its own. Drop each pin once the base image ships that build or newer.
+RUN apk add --no-cache \
+    nginx=1.30.8-r0 \
+    nginx-mod-http-brotli=1.30.8-r0 \
+    nginx-mod-http-headers-more=1.30.8-r0 \
+    zlib=1.4-r0 \
+    libssl3=3.5.9-r1 \
+    libcrypto3=3.5.9-r1 && \
+    nginx -v
+
+# Unprivileged runtime user. UID/GID 1000, the same as the old image's `node`
+# user, so a deployment that sets --user or owns files by UID keeps working.
+RUN addgroup -g 1000 web && \
+    adduser -D -H -u 1000 -G web -s /sbin/nologin web
 
 WORKDIR /app
-
-# Install serve globally for serving static files. --ignore-scripts goes AFTER
-# pkg@VERSION: the shared preset's regex needs `-g` immediately followed by
-# the pkg@VERSION token, so a flag in between silently un-tracks the line.
-# renovate: datasource=npm depName=serve
-RUN npm install -g serve@14.2.8 --ignore-scripts
 
 # Copy built files from builder stage
 COPY --from=builder /app/dist ./dist
 
-# Response headers (CSP, nosniff, frame denial). Kept beside dist/, not in it:
-# serve resolves --config relative to the served directory, and a serve.json
-# inside dist/ would itself be downloadable at /serve.json.
-COPY serve.json ./serve.json
+# Server config: SPA fallback, cleanUrls redirects, compression, and the
+# response headers (CSP, nosniff, frame denial). Outside dist/, so it is never
+# itself served.
+COPY nginx.conf /etc/nginx/nginx.conf
 
-# Drop root. The image only serves static files on an unprivileged port, so
-# the base image's built-in `node` user (uid 1000) is enough. Copied files stay
-# root-owned and world-readable, so the server can read but not modify them.
-USER node
+# Drop root. Numeric, so Kubernetes runAsNonRoot can verify it without reading
+# /etc/passwd. Copied files stay root-owned and world-readable, so the server
+# can read but not modify them; nginx keeps its pid and temp files in /tmp.
+USER 1000:1000
 
-# Expose port 3000 (serve's default)
+# Fail the build, not the container, on a config error. Runs after USER on
+# purpose: it then also catches a path the runtime user can't write, and the
+# pid file and temp dirs `nginx -t` creates are never root-owned (as root it
+# left a /tmp/nginx.pid that UID 1000 can't reopen in the sticky /tmp, and the
+# container failed to start). They are removed in the same layer anyway, so
+# the image ships an empty /tmp.
+RUN nginx -t -q -e stderr && rm -rf /tmp/nginx.pid /tmp/nginx_*
+
 EXPOSE 3000
 
-# Serve the built application
-CMD ["serve", "-s", "dist", "-l", "3000", "--config", "../serve.json"]
+# SIGQUIT is nginx's graceful shutdown (finish in-flight requests); SIGTERM,
+# Docker's default, is its fast shutdown.
+STOPSIGNAL SIGQUIT
+
+# -e stderr: nginx opens its compiled-in error log before it reads the config,
+# and that path is not writable by an unprivileged user.
+CMD ["nginx", "-e", "stderr", "-g", "daemon off;"]
