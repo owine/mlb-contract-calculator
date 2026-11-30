@@ -29,27 +29,35 @@ status(){ head -1 "$t/hh" | awk '{print $2}'; }
 sec(){ for h in $SEC; do [ -n "$(hdr "$h")" ] || bad "$h missing on $1"; done; }
 
 get /; cp "$t/b" "$t/index"
-[ "$(status)" = 200 ] && grep -q '<title>MLB Contract Calculator</title>' "$t/index" \
-  && ok "/ is 200 with the app title" || bad "/ is 200 with the app title"
+if [ "$(status)" = 200 ] && grep -q '<title>MLB Contract Calculator</title>' "$t/index"; then
+  ok "/ is 200 with the app title"
+else
+  bad "/ is 200 with the app title"
+fi
 asset=$(grep -o '/assets/index-[^"]*\.js' "$t/index" | head -1)
 [ -n "$asset" ] || { bad "no /assets/index-*.js referenced from index.html"; echo "SOME CHECKS FAILED"; exit 1; }
 
 gf=0
 for p in / /some/deep/route "$asset"; do get "$p"; sec "$p"; done
-[ $gf = 0 ] && ok "security headers checked on /, /some/deep/route, $asset"
+if [ $gf = 0 ]; then ok "security headers checked on /, /some/deep/route, $asset"; fi
 
 for p in /some/deep/route /assets/does-not-exist.js; do
   get "$p"
-  [ "$(status)" = 200 ] && cmp -s "$t/b" "$t/index" && ok "$p serves index.html (200)" || bad "$p serves index.html (200)"
+  if [ "$(status)" = 200 ] && cmp -s "$t/b" "$t/index"; then
+    ok "$p serves index.html (200)"
+  else
+    bad "$p serves index.html (200)"
+  fi
 done
 
 get /index.html; s=$(status)
 case "$s" in
-  301|302|307|308) [ "$(hdr location)" = / ] && ok "/index.html redirects to / ($s)" || bad "/index.html Location is $(hdr location)";;
+  301|302|307|308)
+    if [ "$(hdr location)" = / ]; then ok "/index.html redirects to / ($s)"; else bad "/index.html Location is $(hdr location)"; fi;;
   *) bad "/index.html returned $s, expected a redirect";;
 esac
 gf=0; sec "the /index.html redirect"
-[ $gf = 0 ] && ok "security headers present on the redirect"
+if [ $gf = 0 ]; then ok "security headers present on the redirect"; fi
 
 get "$asset"
 case "$(hdr content-type)" in *javascript*) ok "asset Content-Type $(hdr content-type)";; *) bad "asset Content-Type $(hdr content-type)";; esac
@@ -58,25 +66,43 @@ gf=0
 for p in / "$asset" /assets/does-not-exist.js; do
   get "$p"; case "$(hdr cache-control)" in *immutable*) bad "immutable Cache-Control on $p";; esac
 done
-[ $gf = 0 ] && ok "no immutable Cache-Control checked"
+if [ $gf = 0 ]; then ok "no immutable Cache-Control checked"; fi
 
-curl -s --max-time 20 -H "Accept-Encoding: identity" -o "$t/plain" "$B$asset" || bad "request $asset (identity) failed"
-for enc in br gzip; do
-  if curl -s --max-time 20 -H "Accept-Encoding: $enc" -D "$t/eh" -o /dev/null "$B$asset"; then
+# Baseline for the decode checks: the asset fetched without compression.
+if curl -s --max-time 20 -H "Accept-Encoding: identity" -D "$t/ph" -o "$t/plain" "$B$asset" \
+  && [ "$(head -1 "$t/ph" | awk '{print $2}')" = 200 ]; then
+  have_plain=1
+else
+  have_plain=0; bad "identity fetch of $asset did not return 200"
+fi
+# macOS's system curl has no brotli support and can't decode br.
+curl -V | grep -qi brotli && curl_br=1 || curl_br=0
+
+applied(){ # $1 = encoding: the Content-Encoding header is set
+  if curl -s --max-time 20 -H "Accept-Encoding: $1" -D "$t/eh" -o /dev/null "$B$asset"; then
     e=$(tr -d '\r' < "$t/eh" | grep -i '^content-encoding:' | head -1 | cut -d' ' -f2)
-    if [ "$e" = "$enc" ]; then ok "$enc applied"
-    elif [ -n "$MODE" ]; then bad "$enc not applied (got '${e:-none}')"
-    else echo "note $enc not applied (got '${e:-none}')"; fi
+    if [ "$e" = "$1" ]; then ok "$1 applied"
+    elif [ -n "$MODE" ]; then bad "$1 not applied (got '${e:-none}')"
+    else echo "note $1 not applied (got '${e:-none}')"; fi
   else
-    bad "request $asset ($enc) failed"
+    bad "request $asset ($1) failed"
   fi
+}
+decodes(){ # $1 = encoding: the decoded body equals the identity body
+  if [ "$1" = br ] && [ "$curl_br" = 0 ]; then
+    echo "note this curl can't decode br; skipped the br decode check"; return
+  fi
+  [ "$have_plain" = 1 ] || return
   rm -f "$t/dec"
-  if curl -s --max-time 20 --compressed -H "Accept-Encoding: $enc" -o "$t/dec" "$B$asset" && cmp -s "$t/dec" "$t/plain"; then
-    ok "$enc decodes to the identity body"
+  if ! curl -s --max-time 20 --compressed -H "Accept-Encoding: $1" -o "$t/dec" "$B$asset"; then
+    bad "$1 decode request failed"
+  elif cmp -s "$t/dec" "$t/plain"; then
+    ok "$1 decodes to the identity body"
   else
-    bad "$enc decoded body differs from the identity body"
+    bad "$1 decoded body differs from the identity body"
   fi
-done
+}
+for enc in br gzip; do applied "$enc"; decodes "$enc"; done
 
 case "$MODE" in
   expect-noindex)
@@ -87,4 +113,4 @@ case "$MODE" in
     case "$x" in *noindex*) bad "X-Robots-Tag noindex on production";; *) ok "no X-Robots-Tag noindex (production)";; esac;;
 esac
 
-[ $fail = 0 ] && echo "ALL CHECKS PASSED" || { echo "SOME CHECKS FAILED"; exit 1; }
+if [ "$fail" = 0 ]; then echo "ALL CHECKS PASSED"; else echo "SOME CHECKS FAILED"; exit 1; fi
