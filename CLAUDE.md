@@ -54,12 +54,13 @@ An assets-only Cloudflare Worker (no Worker script) serves the Vite build at `ml
   - the Worker name and `compatibilityDate`. Keep the date at the oldest installed `workerd` build's date (`pnpm why workerd`, `1.YYYYMMDD.x`).
   - `notFoundHandling: "single-page-application"`: unknown paths get `index.html` with a 200, as `serve -s` did.
   - the Custom Domain, `workersDev: false` and `previewUrls: true`.
-- `vite.config.ts` includes `cloudflare()` from `@cloudflare/vite-plugin`. That plugin is how `cf` builds a Vite project: `cf deploy` runs `vite build` itself, not the `build` script, and uploads the plugin's Build Output from `.cloudflare/output/`. There is deliberately no `wrangler.jsonc` or `wrangler.config.ts`.
+- `vite.config.ts` includes `cloudflare()` from `@cloudflare/vite-plugin`, which is how `cf` builds a Vite project:
+  - `cf deploy` runs `vite build` itself (not the `build` script) and uploads the plugin's Build Output from `.cloudflare/output/`. There is deliberately no `wrangler.jsonc` or `wrangler.config.ts`.
+  - The plugin is skipped when `process.env.VITEST` is set: `pnpm test` runs pure functions and needs no Workers runtime. Don't "fix" that conditional, and don't write tests that depend on the Workers runtime.
 - `public/_headers` (Vite copies `public/` into the build) sets:
   - the CSP, `nosniff`, frame denial, Referrer-Policy and Permissions-Policy on every response. If the app starts loading something from a new origin, add it to the CSP there.
   - `noindex` on `*.workers.dev` preview URLs.
-
-  Don't add a long-lived `Cache-Control` for `/assets/*`: rules match the request path, so the SPA fallback for a missing asset would be cached as immutable HTML.
+  - Don't add a long-lived `Cache-Control` for `/assets/*`: rules match the request path, so the SPA fallback for a missing asset would be cached as immutable HTML.
 - `pnpm-workspace.yaml` denies the `sharp` and `workerd` install scripts that come with `cf` and the plugin; their prebuilt binaries don't need them.
 - Workers Builds is configured in Cloudflare, not in this repo:
   - `main` runs `pnpm exec cf deploy`;
