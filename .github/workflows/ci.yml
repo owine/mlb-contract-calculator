@@ -51,3 +51,24 @@ jobs:
 
       - name: Run tests
         run: pnpm test
+
+      # Build the app and check it in the Workers runtime: the same build
+      # Workers Builds deploys, served by `vite preview` (workerd), checked
+      # with the script used against preview URLs and production. Replaces
+      # the old Docker smoke test. No Cloudflare credentials needed.
+      - name: Build
+        run: pnpm run build
+
+      - name: Check the build in the Workers runtime
+        run: |
+          pnpm run preview > preview.log 2>&1 &
+          for _ in $(seq 60); do
+            grep -q 'localhost:4173' preview.log && break
+            sleep 1
+          done
+          if ! grep -q 'localhost:4173' preview.log; then
+            echo "::error::vite preview did not start"
+            cat preview.log
+            exit 1
+          fi
+          scripts/check-deploy.sh http://localhost:4173
