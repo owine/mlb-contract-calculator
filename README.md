@@ -24,7 +24,8 @@ The app will be available at `http://localhost:3000`.
 ## Deployment
 
 The app is a Cloudflare Worker with static assets, live at
-<https://mlb-contract-calculator.owine.net>. There is no server code: Cloudflare
+<https://mlb-contract-calculator.owine.net> (also at
+<https://mlb-contract-calculator.owine.workers.dev>). There is no server code: Cloudflare
 serves the Vite build, with the response headers from `public/_headers`.
 
 Cloudflare Workers Builds is connected to this repository:

@@ -32,7 +32,7 @@ and the release machinery that only existed to publish that image.
 
 | Question | Decision |
 | --- | --- |
-| Hostname | Custom Domain `mlb-contract-calculator.owine.net`; no `workers.dev` production URL |
+| Hostname | Custom Domain `mlb-contract-calculator.owine.net`, plus `mlb-contract-calculator.owine.workers.dev` (noindex; changed from "no workers.dev URL" at the owner's request, 2026-11-30) |
 | Deploys | Workers Builds: `main` → `cf deploy`; every other branch → `cf workers versions create` (preview) |
 | Docker / GHCR / Pi | Retired. Existing GHCR tags stay published but are no longer updated |
 | Releases | release-drafter and versioned GitHub Releases dropped; `main` is what is deployed |
@@ -81,7 +81,9 @@ Alternatives considered and rejected:
 - `compatibilityDate`: the date of the oldest installed `workerd` build
   (`pnpm why workerd`, version `1.YYYYMMDD.x`); on 2026-11-30 a single
   workerd, 1.20261123.1, was installed.
-- `workersDev: false`, so there is no second production copy on `workers.dev`.
+- `workersDev: true`: production is also at `mlb-contract-calculator.owine.workers.dev`
+  (the account's workers.dev subdomain is `owine`). The `_headers` noindex rule
+  covers it, so the Custom Domain stays the only indexable copy.
 - `previewUrls: true`, so each PR gets a preview URL.
 - `observability: { enabled: true }`.
 - `assets: { notFoundHandling: "single-page-application" }`. `htmlHandling` is
@@ -145,8 +147,9 @@ https://:version.:subdomain.workers.dev/*
   chunk URL, such as the lazily loaded `CbtBarChart` chunk, for a year.
   Cloudflare's default `public, max-age=0, must-revalidate` with an ETag stays.
   This keeps behaviour unchanged from today: serve sent no `Cache-Control`.
-- The `workers.dev` rule keeps preview URLs out of search indexes. The
-  production hostname is a Custom Domain and does not match it. Check the
+- The `workers.dev` rule keeps preview URLs and the production workers.dev URL
+  (`mlb-contract-calculator.owine.workers.dev`) out of search indexes. The
+  Custom Domain does not match it. Check the
   pattern against the preview URL format Workers Builds actually produces, and
   correct it if it differs.
 
@@ -309,8 +312,8 @@ Brotli and gzip only apply at the edge.
 - No response carries `Cache-Control: ... immutable`.
 - A brotli or gzip request for the JS bundle returns compressed bytes that
   decode to the file.
-- The preview URL carries `X-Robots-Tag: noindex`, and the live hostname does
-  not.
+- The preview URL and `mlb-contract-calculator.owine.workers.dev` carry
+  `X-Robots-Tag: noindex`, and the Custom Domain does not.
 
 - `pnpm run typecheck` passes. `tsconfig.json` has no `include`, so it now
   also checks `cloudflare.config.ts`, and the `cf/config` and

@@ -29,12 +29,14 @@ export default defineConfig({
     // date `cf init` chose.
     compatibilityDate: "2026-11-23",
 
-    // No *.workers.dev production URL: it would be a second public copy of the
-    // site next to the Custom Domain.
-    workersDev: false,
+    // Production is also served at mlb-contract-calculator.owine.workers.dev
+    // (the account's workers.dev subdomain is `owine`). public/_headers marks
+    // every *.workers.dev response noindex, so the Custom Domain stays the only
+    // indexable copy.
+    workersDev: true,
     // Preview URLs are a separate surface and stay on: each PR branch gets one
-    // from Workers Builds. They live on *.workers.dev, where public/_headers
-    // marks them noindex (Cloudflare also adds noindex to Preview URLs itself).
+    // from Workers Builds. They also live on *.workers.dev and get the same
+    // noindex (Cloudflare adds noindex to Preview URLs itself too).
     previewUrls: true,
 
     observability: {

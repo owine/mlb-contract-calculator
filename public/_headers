@@ -14,6 +14,7 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
-# Preview and version URLs live on workers.dev: keep them out of search results.
+# Everything on workers.dev (the production workers.dev URL, preview and version
+# URLs): keep it out of search results; the Custom Domain is the canonical copy.
 https://:version.:subdomain.workers.dev/*
   X-Robots-Tag: noindex
