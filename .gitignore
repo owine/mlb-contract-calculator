@@ -27,7 +27,7 @@ dist-ssr
 *.sln
 *.sw?
 
-# Cloudflare: build output and generated types (.cloudflare), local state
+# Cloudflare: build output, generated types and local dev state (.cloudflare); Wrangler-era state and local secrets
 .cloudflare
 .wrangler
 .dev.vars*
