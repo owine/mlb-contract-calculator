@@ -5,11 +5,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 - **Dev server:** `pnpm run dev` (serves on port 3000, binds 0.0.0.0)
-- **Build:** `pnpm run build` (Vite production build to `dist/`)
-- **Preview build:** `pnpm run preview`
+- **Build:** `pnpm run build` (Vite production build; the Cloudflare plugin writes it to `.cloudflare/output/v1/workers/default/assets/`)
+- **Preview build:** `pnpm run preview` (serves the build in the Workers runtime on port 4173, with `_headers` and the SPA fallback; check it with `scripts/check-deploy.sh http://localhost:4173`)
 - **Tests:** `pnpm test` (Vitest, `vitest run`; also runs in CI)
 - **Type-check:** `pnpm run typecheck` (whole project) and `pnpm run typecheck:engine` (strict, engine + presets); both run in CI
-- **Docker:** `docker-compose up -d` (builds and serves on port 3000)
+- **Deploy:** `pnpm run deploy` (`cf deploy`; normally Workers Builds deploys every push to `main`)
 
 There is no linting or formatting configured.
 
@@ -27,6 +27,7 @@ Single-page React + TypeScript app built with Vite. Calculates the MLB Competiti
 - `utils/cbt/` — CBT contract engine (pure functions). Implements every rule in `docs/superpowers/specs/2026-11-04-cbt-contract-engine-design.md`. `rules.ts` maps each rule id to its CBA citation and evidence tag. `calculate(input, scenario)` in `index.ts` is the entry point. Tests are in `utils/cbt/__tests__/` (worked examples W1–W18, presets, invariants). Strict type-check: `pnpm run typecheck:engine`.
 - `data/presets.ts` — Real-contract presets with sources and reported CBT figures.
 - `index.tsx` — React entry point, renders `<App />` into `#root`.
+- `cloudflare.config.ts`, `public/_headers`, the `cloudflare()` plugin in `vite.config.ts`, `scripts/check-deploy.sh` — Cloudflare Worker hosting; see Deployment.
 
 ### Domain Concepts
 
@@ -41,17 +42,31 @@ Tailwind CSS v4 is a real dependency, wired through the `@tailwindcss/vite` plug
 
 ### Commit Conventions
 
-This project uses **conventional commits** and squash-merges only, so the PR title becomes the commit subject. Releases come from **release-drafter**: every push to `main` refreshes one draft GitHub Release, and a human publishes it to release. `.github/release-drafter.yml` only `_extends` the shared `owine/renovate-config:/release-drafter.yml`, so don't add local categories or replacers. Sections and version bump are read from the **PR title**:
+This project uses **conventional commits** and squash-merges only, so the PR title becomes the commit subject. There are no versioned releases: every push to `main` deploys (see Deployment), and `main` is the deployed version. `CHANGELOG.md` is frozen at v0.4.7, and `package.json` `"version"` stays at `0.4.7`. The package is private and nothing reads the field, so leave it alone rather than treating it as the current version.
 
-- `feat` → minor; `fix`, `perf`, `revert`, `deps` → patch.
-- `chore`, `ci`, `docs`, `test`, `refactor`, `build`, `style` are hidden. If only these merged, the draft reads `_No user-facing changes._`, so don't publish it.
-- A breaking change needs `!` **in the title** (`feat!:`). A `BREAKING CHANGE:` footer is ignored. While on `0.x`, a `!` drafts `1.0.0`.
-- A non-conventional title still shows up, unsectioned, and bumps patch.
-
-**GitHub Releases is the source of truth for versions and release notes.** `CHANGELOG.md` is frozen at v0.4.7. `package.json` `"version"` is no longer bumped and stays at `0.4.7`. The package is private and nothing reads the field (not the app, `vite.config.ts` or the Dockerfile), so leave it alone rather than treating it as the current version.
-
-Renovate produces `deps:` commits for all dependency PRs. `renovate.json` only extends the shared `owine/renovate-config` presets (base + `:automerge` + `:node` + `:docker`); `semanticCommitType: "deps"`, scheduling, automerge, and the Dockerfile `npm install -g` custom manager all come from those presets rather than being defined locally.
+Renovate produces `deps:` commits for all dependency PRs. `renovate.json` only extends the shared `owine/renovate-config` presets (base + `:automerge` + `:node`); `semanticCommitType: "deps"`, scheduling and automerge all come from those presets rather than being defined locally. `cf` and `@cloudflare/vite-plugin` are ordinary npm devDependencies, tracked the same way.
 
 ### Deployment
 
-Multi-stage Dockerfile. The build stage installs pnpm with `npm install -g pnpm@$PNPM_VERSION --ignore-scripts` (`.npmrc` is not copied in yet at that point), because Node 25+ no longer bundles Corepack (`PNPM_VERSION` must match `packageManager` in `package.json`; the shared Renovate preset tracks the `ARG PNPM_VERSION=` line in the `toolchain-versions` group). It then copies the manifests, lockfile, `pnpm-workspace.yaml` and `.npmrc`, and runs `pnpm install --frozen-lockfile` and `pnpm run build`. The runtime stage copies only `dist/` plus `serve.json`, and serves it with `serve` on port 3000 as the non-root `node` user. `serve.json` holds the response headers (CSP, `nosniff`, frame denial). It sits beside `dist/`, not inside it, and is loaded with `--config ../serve.json` because `serve` resolves that path relative to the served directory, so a copy inside `dist/` would be downloadable. If the app starts loading something from a new origin, add it to the CSP there. It installs `serve` with `npm install -g serve@VERSION` on purpose: that stage has no pnpm installed, and the shared Renovate `docker` preset's custom manager tracks exactly that `npm install -g pkg@VERSION` pattern. Designed for Raspberry Pi (ARM compatible). GitHub Actions handle Docker image publishing and release drafting. `publish.yml` runs on `release: published`, i.e. when the draft is published. It does not run on tag pushes. It tags the multi-arch image `X.Y.Z`, `X.Y`, `X` and `latest` from the release tag.
+An assets-only Cloudflare Worker (no Worker script) serves the Vite build at `mlb-contract-calculator.owine.net`. Design and rationale: `docs/superpowers/specs/2026-11-30-cloudflare-worker-migration-design.md`.
+
+- `cloudflare.config.ts` (read by `cf` and the Vite plugin) sets:
+  - the Worker name and `compatibilityDate`. Keep the date at the oldest installed `workerd` build's date (`pnpm why workerd`, `1.YYYYMMDD.x`).
+  - `notFoundHandling: "single-page-application"`: unknown paths get `index.html` with a 200, as `serve -s` did.
+  - the Custom Domain, `workersDev: true` (production is also at `mlb-contract-calculator.owine.workers.dev`) and `previewUrls: true`.
+  - Keep this file at the repo root under exactly this name. `cf` treats its presence as "already configured". Without it, `cf deploy` (including in Workers Builds) runs automatic setup and rewrites `vite.config.ts` and `package.json` without asking.
+- `vite.config.ts` includes `cloudflare()` from `@cloudflare/vite-plugin`, which is how `cf` builds a Vite project:
+  - `cf deploy` runs `vite build` itself (not the `build` script) and uploads the plugin's Build Output from `.cloudflare/output/`. There is deliberately no `wrangler.jsonc` or `wrangler.config.ts`.
+  - The plugin is skipped when `process.env.VITEST` is set: `pnpm test` runs pure functions and needs no Workers runtime. Don't "fix" that conditional, and don't write tests that depend on the Workers runtime.
+- `public/_headers` (Vite copies `public/` into the build) sets:
+  - the CSP, `nosniff`, frame denial, Referrer-Policy and Permissions-Policy on every response. If the app starts loading something from a new origin, add it to the CSP there.
+  - `noindex` on everything under `*.workers.dev` (the production workers.dev URL and preview URLs), so the Custom Domain is the only indexable copy.
+  - Don't add a long-lived `Cache-Control` for `/assets/*`: rules match the request path, so the SPA fallback for a missing asset would be cached as immutable HTML.
+- `pnpm-workspace.yaml` denies the `sharp` and `workerd` install scripts that come with `cf` and the plugin; their prebuilt binaries don't need them.
+- Workers Builds is configured in Cloudflare, not in this repo:
+  - `main` runs `pnpm exec cf deploy`;
+  - other branches run `pnpm exec cf workers versions create`;
+  - the build command is empty;
+  - build variable `CF_SEND_TELEMETRY=false`.
+- `scripts/check-deploy.sh <url>` runs the spec's verification checks against a local preview, a preview URL or production.
+- `cf deploy` treats the config's `env` as the complete binding list and deletes undeclared secrets. There are none; declare one in `cloudflare.config.ts` before adding it.

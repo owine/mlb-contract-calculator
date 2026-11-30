@@ -26,3 +26,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Cloudflare: build output, generated types and local dev state (.cloudflare); Wrangler-era state and local secrets
+.cloudflare
+.wrangler
+.dev.vars*

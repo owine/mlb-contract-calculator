@@ -21,33 +21,21 @@ pnpm run dev
 
 The app will be available at `http://localhost:3000`.
 
-## Docker Deployment
+## Deployment
 
-The Docker image is published to GHCR and builds for both `linux/amd64` and `linux/arm64` (Raspberry Pi compatible).
+The app is a Cloudflare Worker with static assets, live at
+<https://mlb-contract-calculator.owine.net> (also at
+<https://mlb-contract-calculator.owine.workers.dev>). There is no server code: Cloudflare
+serves the Vite build, with the response headers from `public/_headers`.
 
-### Using the pre-built image (recommended)
+Cloudflare Workers Builds is connected to this repository:
 
-```bash
-docker-compose up -d
-```
+- every push to `main` builds and deploys (`pnpm exec cf deploy`);
+- every other branch uploads a preview version (`pnpm exec cf workers versions create`),
+  reported on the pull request as the `Workers Builds: mlb-contract-calculator` check.
 
-This pulls `ghcr.io/owine/mlb-contract-calculator:latest` and serves on port 3000. Every earlier release tag is available under this name.
+To deploy by hand (with `cf` logged in to the account): `pnpm run deploy`.
+To check a deployment: `scripts/check-deploy.sh <url>`.
 
-### Building locally
-
-Uncomment the `build` section in `docker-compose.yml` and comment out the `image` line, then:
-
-```bash
-docker-compose up -d --build
-```
-
-Or build directly:
-
-```bash
-docker build -t mlb-calculator .
-docker run -d --name mlb-calculator --restart unless-stopped -p 3000:3000 mlb-calculator
-```
-
-### Reverse Proxy
-
-The container serves on port 3000. Point your reverse proxy (nginx, Caddy, Traefik, etc.) to `http://localhost:3000`.
+The Docker image (`ghcr.io/owine/mlb-contract-calculator`) is no longer built.
+Its existing tags stay published but frozen at the last release.

@@ -9,15 +9,19 @@
 # preferFrozenLockfile: CI safety; install errors if the lockfile drifts.
 preferFrozenLockfile: true
 
-# Build-script allowlist. pnpm 11 defaults strictDepBuilds: true, so any
-# package whose install/build script is needed must be listed here (with
-# ignore-scripts=true in .npmrc, scripts are off unless re-enabled here).
-# Each entry runs arbitrary code at install time, so keep this minimal.
+# Build-script allowlist. pnpm 11+ defaults strictDepBuilds: true, so an
+# install fails when a dependency has an install/build script that is not
+# listed here (and with ignore-scripts=true in .npmrc, scripts are off unless
+# re-enabled here). Each `true` entry runs arbitrary code at install time.
 #
-# Verified empty: a clean `pnpm install --config.strict-dep-builds=true` exits
-# 0 with zero gated build scripts, and `pnpm run build` succeeds. esbuild (via
-# Vite) and @tailwindcss/oxide (via @tailwindcss/vite) ship their native
-# binaries as prebuilt, platform-specific optionalDependencies — pnpm just
-# extracts them, so there is no postinstall compile step to allow. Add an
-# entry here only if a future dependency's build actually fails without it.
-allowBuilds: {}
+# sharp and workerd arrive with cf and @cloudflare/vite-plugin. Both ship their
+# native binaries as prebuilt, platform-specific optionalDependencies, so their
+# install scripts only verify or re-download what pnpm already extracted. They
+# are denied explicitly (false), as in owine/resume: a clean
+# `pnpm install --frozen-lockfile`, `pnpm run build`, `pnpm test`,
+# `pnpm run preview` and `cf deploy --dry-run` all work with them off (verified
+# 2026-11-30). esbuild is not in the tree (Vite 8 doesn't use it). Change an
+# entry to true only if a command actually fails without it.
+allowBuilds:
+  sharp: false
+  workerd: false
