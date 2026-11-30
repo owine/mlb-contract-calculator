@@ -62,11 +62,13 @@ jobs:
       - name: Check the build in the Workers runtime
         run: |
           pnpm run preview > preview.log 2>&1 &
+          # Wait on the port, not the log: in CI Vite colours its output, so
+          # the URL in preview.log is split by ANSI escapes.
           for _ in $(seq 60); do
-            grep -q 'localhost:4173' preview.log && break
+            curl -sf -o /dev/null http://localhost:4173/ && break
             sleep 1
           done
-          if ! grep -q 'localhost:4173' preview.log; then
+          if ! curl -sf -o /dev/null http://localhost:4173/; then
             echo "::error::vite preview did not start"
             cat preview.log
             exit 1
