@@ -1,0 +1,18 @@
+# Response headers for every static-asset response (they replace the old
+# server's config). The Worker has no script, so these rules are
+# the only place headers are set. If the app starts loading something from a
+# new origin, add it to the CSP.
+#
+# Deliberately no long-lived Cache-Control on /assets/*: rules match the
+# request path, so a missing /assets/x.js (answered with index.html by the
+# SPA fallback) would be cached as immutable HTML too. See the design spec.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# Preview and version URLs live on workers.dev: keep them out of search results.
+https://:version.:subdomain.workers.dev/*
+  X-Robots-Tag: noindex
