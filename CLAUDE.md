@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Type-check:** `pnpm run typecheck` (whole project) and `pnpm run typecheck:engine` (strict, engine + presets); both run in CI
 - **Deploy:** `pnpm run deploy` (`cf deploy`; normally Workers Builds deploys every push to `main`)
 
-There is no linting or formatting configured.
+There is no linter or code formatter. `.editorconfig` sets only editor whitespace rules (UTF-8, LF, 2-space indent, final newline, trimmed trailing whitespace) and the `.nvmrc` exception described under Deployment.
 
 ## Architecture
 
