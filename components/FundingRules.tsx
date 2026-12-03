@@ -21,12 +21,12 @@ export const FundingRules = () => {
   return (
     <div className="space-y-6 mt-8">
       <h3 className="text-xl font-bold text-slate-800 px-1">Funding Rules (Article XVI)</h3>
-      
+
       {/* Timeline Card */}
       <div className="bg-white p-8 rounded-xl shadow-sm border border-slate-200">
         <h4 className="text-lg font-bold text-slate-800 mb-8">Funding Deadline Timeline</h4>
         <div className="relative border-l-2 border-blue-100 ml-3 space-y-10 pl-8 py-2">
-          
+
           {/* Year 0 */}
           <div className="relative">
             <div className="absolute -left-[39px] top-1 w-5 h-5 rounded-full bg-blue-500 border-4 border-white shadow-sm box-content"></div>
@@ -85,26 +85,26 @@ export const FundingRules = () => {
 
       {/* Detailed Rules List */}
       <div className="space-y-4">
-        <FundingDetailCard 
-          icon={<Landmark size={18} />} 
-          title="Funding Requirement" 
+        <FundingDetailCard
+          icon={<Landmark size={18} />}
+          title="Funding Requirement"
           tag="Article XVI"
         >
           Deferred compensation obligations incurred in a Contract executed on or after September 30, 2002 must be fully funded by the Club. The funding amount must be equal to the present value of the total deferred compensation obligation.
         </FundingDetailCard>
 
-        <FundingDetailCard 
-          icon={<Percent size={18} />} 
-          title="Calculation of Present Value" 
+        <FundingDetailCard
+          icon={<Percent size={18} />}
+          title="Calculation of Present Value"
           tag="Article XVI"
         >
           Full funding of the present value of deferred compensation obligations means the Club must fund the current present value of the outstanding deferred payments, discounted by 5% annually. <br/><br/>
           <span className="text-slate-500 text-xs">Note: if the prime rate at J.P. Morgan Chase Bank on the preceding November 1 is 7% or higher, the Parties shall meet and confer and may, with due notice to the Clubs, amend this discount rate effective the next July 1.</span>
         </FundingDetailCard>
 
-        <FundingDetailCard 
-          icon={<Coins size={18} />} 
-          title="Nature of Funded Assets" 
+        <FundingDetailCard
+          icon={<Coins size={18} />}
+          title="Nature of Funded Assets"
           tag="Article XVI"
         >
           The amount funded must be maintained in the form of unencumbered assets comprising:
@@ -116,9 +116,9 @@ export const FundingRules = () => {
           <p className="mt-2">Unless the Club obtains the Parties' prior written authorization of an alternative form.</p>
         </FundingDetailCard>
 
-        <FundingDetailCard 
-          icon={<Users size={18} />} 
-          title="Creditor Access" 
+        <FundingDetailCard
+          icon={<Users size={18} />}
+          title="Creditor Access"
           tag="Article XVI"
         >
           The funds must be used exclusively to satisfy the deferred obligation, yet Article XVI specifies that "such amount(s) funded are subject to the claims of the Club's general creditors."

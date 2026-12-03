@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Type-check:** `pnpm run typecheck` (whole project) and `pnpm run typecheck:engine` (strict, engine + presets); both run in CI
 - **Deploy:** `pnpm run deploy` (`cf deploy`; normally Workers Builds deploys every push to `main`)
 
-There is no linting or formatting configured.
+There is no linter or code formatter. `.editorconfig` sets only editor whitespace rules (UTF-8, LF, 2-space indent, final newline, trimmed trailing whitespace) and the `.nvmrc` exception described under Deployment.
 
 ## Architecture
 
@@ -68,5 +68,6 @@ An assets-only Cloudflare Worker (no Worker script) serves the Vite build at `ml
   - other branches run `pnpm exec cf workers versions create`;
   - the build command is empty;
   - build variable `CF_SEND_TELEMETRY=false`.
+- Workers Builds reads the Node version from `.nvmrc`. Keep that file as the bare version with no final newline; `.editorconfig` enforces this for editors. With a newline, Workers Builds treats `26.14.0\n` as the version for a Node release it doesn't know yet, and fails at "Installing nodejs". Renovate replaces only the version text, so its bumps keep the format. Once Cloudflare trims the value, the newline can come back.
 - `scripts/check-deploy.sh <url>` runs the spec's verification checks against a local preview, a preview URL or production.
 - `cf deploy` treats the config's `env` as the complete binding list and deletes undeclared secrets. There are none; declare one in `cloudflare.config.ts` before adding it.
