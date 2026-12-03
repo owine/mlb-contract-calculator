@@ -1,0 +1,20 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = true
+
+# Markdown uses trailing double spaces as hard line breaks, and the plan docs
+# quote code verbatim.
+[*.md]
+trim_trailing_whitespace = false
+
+# Workers Builds fails to install a newly released Node version when .nvmrc
+# ends with a newline: it keeps the newline as part of the version. Keep the
+# file as the bare version string. See CLAUDE.md, Deployment.
+[.nvmrc]
+insert_final_newline = false
