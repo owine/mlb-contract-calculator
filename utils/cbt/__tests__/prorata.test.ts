@@ -40,6 +40,17 @@ describe('F4c pro-rata attribution', () => {
     expect(validate(input).some((i) => i.severity === 'error' && i.rule === 'F7')).toBe(true);
   });
 
+  it.each([
+    [0, 'error'],
+    [3, 'warning'],
+  ])('F7: payments with no deferred principal, at stated interest %d, give one %s', (statedInterestPct, severity) => {
+    const input = build([{ currentSalary: 20 }], {
+      ilirPct: 4,
+      deferral: { payments: [{ year: 2030, amount: 10 }, { year: 2031, amount: 5 }], attribution: 'prorata', statedInterestPct },
+    });
+    expect(validate(input)).toEqual([expect.objectContaining({ severity, rule: 'F7', message: expect.stringContaining('excess cash 15') })]);
+  });
+
   it('D5 is flagged in pro-rata mode when a 50% test reads a season with deferred pay', () => {
     const input = build([{ currentSalary: 20 }, { currentSalary: 10, deferred: 5 }], {
       ilirPct: 4,
