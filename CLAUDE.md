@@ -9,6 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Preview build:** `pnpm run preview` (serves the build in the Workers runtime on port 4173, with `_headers` and the SPA fallback; check it with `scripts/check-deploy.sh http://localhost:4173`)
 - **Tests:** `pnpm test` (Vitest, `vitest run`; also runs in CI)
 - **Type-check:** `pnpm run typecheck` (whole project) and `pnpm run typecheck:engine` (strict, engine + presets); both run in CI
+- **Workflow lint:** `.github/workflows/zizmor.yml` runs zizmor (GitHub Actions security lint) at medium severity and above, as a required check. It is a copy of the fleet's canonical file; see the zizmor section of the `owine/renovate-config` README for running it locally, and for fixing or ignoring a finding. Fix a finding a zizmor bump introduces in a PR to `main`, not on Renovate's branch.
 - **Deploy:** `pnpm run deploy` (`cf deploy`; normally Workers Builds deploys every push to `main`)
 
 There is no linter or code formatter. `.editorconfig` sets only editor whitespace rules (UTF-8, LF, 2-space indent, final newline, trimmed trailing whitespace) and the `.nvmrc` exception described under Deployment.
