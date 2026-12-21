@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moneyInputValue, parseMoney } from '../format';
+import { formatMillions, formatMoney, moneyDifference, moneyInputValue, parseMoney } from '../format';
 
 describe('parseMoney', () => {
   it.each([
@@ -33,5 +33,25 @@ describe('parseMoney', () => {
   it('expands to the separator form the field shows on blur', () => {
     expect(moneyInputValue(parseMoney('100k'))).toBe('100,000');
     expect(moneyInputValue(parseMoney('100m'))).toBe('100,000,000');
+  });
+});
+
+describe('amounts that round to zero', () => {
+  it.each([-0, -9.3e-10, -0.4])('formatMoney drops the minus sign: %d', (n) => expect(formatMoney(n)).toBe('$0'));
+  it('formatMoney keeps the sign once the amount rounds to a dollar', () => expect(formatMoney(-0.5)).toBe('-$1'));
+
+  it.each([-0, -9.3e-10, -4_999])('formatMillions drops the minus sign: %d', (n) => expect(formatMillions(n)).toBe('$0M'));
+  it('formatMillions keeps the sign once the amount rounds to $0.01M', () => expect(formatMillions(-5_000)).toBe('−$0.01M'));
+});
+
+describe('moneyDifference', () => {
+  it('ignores floating-point noise, in both directions', () => {
+    expect(moneyDifference(500_000_000.0000002, 500_000_000)).toBe(0);
+    expect(moneyDifference(500_000_000, 500_000_000.0000002)).toBe(0);
+  });
+
+  it('keeps a real difference of one cent, with its sign', () => {
+    expect(moneyDifference(10.01, 10)).toBeCloseTo(0.01, 9);
+    expect(moneyDifference(10, 10.01)).toBeCloseTo(-0.01, 9);
   });
 });
