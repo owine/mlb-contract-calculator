@@ -79,4 +79,30 @@ describe('deferral cost (F3–F7)', () => {
     expect(bonusSchedule(input)).toEqual([{ year: Y1, amount: 6 }]);
     expect(signingBonusCost(input, classify(input))).toEqual({ cost: 6, nominal: 6, deferredPieces: [] });
   });
+
+  it('F4b unattributed: with no Guaranteed Year there is nothing to attribute the deferral to', () => {
+    const input = build([{ currentSalary: 20, kind: 'club' }], {
+      ilirPct: 4,
+      deferral: { payments: [{ year: 2030, amount: 10 }], attribution: 'unattributed', statedInterestPct: 0, unattributedPrincipal: 10 },
+    });
+    const d = deferralCosts(input, classify(input));
+    expect(d.pieces).toEqual([]);
+    expect(d.costBySeason.size).toBe(0);
+  });
+
+  it('F3/F4b unattributed: inside the band, a principal not entered yet costs 0', () => {
+    const input = build(guaranteed(2, 20), {
+      ilirPct: 1,
+      deferral: { payments: [{ year: 2030, amount: 10 }], attribution: 'unattributed', statedInterestPct: 0 },
+    });
+    expect([...deferralCosts(input, classify(input)).costBySeason.values()]).toEqual([0, 0]);
+  });
+
+  it.each([
+    ['only a club option', [{ currentSalary: 20, kind: 'club' as const }]],
+    ['no seasons', []],
+  ])('A2 a signing bonus counts at nominal when there is no Guaranteed Year to discount from: %s', (_, rows) => {
+    const input = build(rows, { ilirPct: 5, signingBonus: { amount: 6, payments: [] } });
+    expect(signingBonusCost(input, classify(input))).toEqual({ cost: 6, nominal: 6, deferredPieces: [] });
+  });
 });

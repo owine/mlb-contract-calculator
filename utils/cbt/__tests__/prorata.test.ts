@@ -32,6 +32,16 @@ describe('F4c pro-rata attribution', () => {
     expect(Math.round(total / 5)).toBe(30_893_902);
   });
 
+  it('F3: inside the stated-interest band, each season costs its principal', () => {
+    const input = build([{ currentSalary: 0, deferred: 10 }, { currentSalary: 0, deferred: 30 }], {
+      ilirPct: 1.2,
+      deferral: { payments: [{ year: Y1 + 3, amount: 20 }, { year: Y1 + 4, amount: 20 }], attribution: 'prorata', statedInterestPct: 0 },
+    });
+    const d = deferralCosts(input, classify(input));
+    expect(d.costBySeason.get(Y1)).toBeCloseTo(10, 9);
+    expect(d.costBySeason.get(Y1 + 1)).toBeCloseTo(30, 9);
+  });
+
   it('at 0% interest, payments must equal the deferred principal (F7)', () => {
     const input = build([{ currentSalary: 5, deferred: 5 }], {
       ilirPct: 4,

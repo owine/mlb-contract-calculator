@@ -26,6 +26,13 @@ describe('calculate', () => {
     expect(() => calculate(input, { ...defaultScenario(input), optOutTakenAfter: Y1 })).toThrow(/opt-out/i);
   });
 
+  it('uses the §6 defaults for a decision the scenario leaves out: club declined, player exercised', () => {
+    const undecided = { options: {}, optOutTakenAfter: null, earnedBonuses: {} };
+    const last = (kind: 'club' | 'player') => build([...guaranteed(2, 20), { currentSalary: 20, kind }]);
+    expect(calculate(last('club'), undecided).playedSeasons).toEqual([Y1, Y1 + 1]);
+    expect(calculate(last('player'), undecided).playedSeasons).toEqual([Y1, Y1 + 1, Y1 + 2]);
+  });
+
   it('does not throw on warnings', () => {
     const input = build([{ currentSalary: 5, deferred: 5 }], {
       ilirPct: 6,

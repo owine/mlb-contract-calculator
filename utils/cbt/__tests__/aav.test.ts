@@ -47,4 +47,10 @@ describe('AAV at signing (A1–A5)', () => {
   it('selectDeemedBuyout returns nothing when no option carries a buyout', () => {
     expect(selectDeemedBuyout(classify(build(guaranteed(2, 10)))).season).toBeNull();
   });
+
+  it('is 0 when no year is Guaranteed', () => {
+    const r = aavOf(build([{ currentSalary: 25, kind: 'club', buyout: 2 }]));
+    expect(r.aav).toBe(0);
+    expect(r.guaranteedSeasons).toEqual([]);
+  });
 });

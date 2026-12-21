@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import path from 'path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -20,6 +21,22 @@ export default defineConfig(() => {
         alias: {
           '@': path.resolve(import.meta.dirname, '.'),
         }
-      }
+      },
+      test: {
+        coverage: {
+          provider: 'v8' as const,
+          include: ['utils/**'],
+          exclude: ['**/__tests__/**'],
+          // Measured coverage minus 2, rounded down. The engine has its own floor, so
+          // well-covered UI helpers can't hide a drop in it.
+          thresholds: {
+            statements: 97,
+            branches: 95,
+            functions: 97,
+            lines: 97,
+            'utils/cbt/**': { statements: 98, branches: 97, functions: 98, lines: 98 },
+          },
+        },
+      },
     };
 });

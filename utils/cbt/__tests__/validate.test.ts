@@ -109,6 +109,27 @@ describe('validate (§5.3)', () => {
     expect(errors(input).map((e) => e.field)).toContain('signingBonus.payments');
   });
 
+  it('A2: signing-bonus payments must add up to the bonus', () => {
+    const input = build(guaranteed(2, 20), { signingBonus: { amount: 5, payments: [{ year: Y1, amount: 4 }] } });
+    expect(errors(input)).toEqual([expect.objectContaining({ field: 'signingBonus', rule: 'A2' })]);
+  });
+
+  it('rejects a contract with no seasons', () => {
+    expect(errors(build([])).map((e) => e.message)).toEqual(['Add at least one season.']);
+  });
+
+  it('rejects a buyout on a guaranteed row', () => {
+    const input = build([{ currentSalary: 20, buyout: 2 }]);
+    expect(errors(input).map((e) => e.field)).toEqual([`seasons.${Y1}.buyout`]);
+  });
+
+  it('Y2: guaranteedIfExercised belongs only to player and dual rows', () => {
+    const withRow = (kind: 'club' | 'player' | 'dual') => build([...guaranteed(2, 20), { currentSalary: 20, kind, guaranteedIfExercised: true }]);
+    expect(errors(withRow('club'))).toEqual([expect.objectContaining({ field: `seasons.${Y1 + 2}.guaranteedIfExercised`, rule: 'Y2' })]);
+    expect(errors(withRow('player'))).toEqual([]);
+    expect(errors(withRow('dual'))).toEqual([]);
+  });
+
   it('rejects non-integer payment years and seasons', () => {
     const input = build([{ currentSalary: 5, deferred: 5 }], {
       ilirPct: 4,
