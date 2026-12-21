@@ -1,12 +1,18 @@
 // Number formatting for the UI (moved from the former utils/calculations.ts).
+import { MONEY_EPS } from './cbt/money';
 
+/** Whole dollars. An amount that rounds to zero has no sign: never "-$0". */
 export const formatMoney = (amount: number): string =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(amount);
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Math.abs(amount) < 0.5 ? 0 : amount);
 
+/** Millions, to two decimals. An amount that rounds to zero has no sign: never "−$0M". */
 export const formatMillions = (amount: number): string => {
-  const millions = amount / 1_000_000;
-  return `${millions < 0 ? '−' : ''}$${Math.abs(millions).toLocaleString('en-US', { maximumFractionDigits: 2 })}M`;
+  const millions = Math.abs(amount / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  return `${amount < 0 && millions !== '0' ? '−' : ''}$${millions}M`;
 };
+
+/** `a − b`, or exactly 0 when they differ by no more than MONEY_EPS (floating-point noise, not money). */
+export const moneyDifference = (a: number, b: number): number => (Math.abs(a - b) <= MONEY_EPS ? 0 : a - b);
 
 const SHORTHAND: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9 };
 

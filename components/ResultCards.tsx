@@ -1,11 +1,11 @@
 import React from 'react';
 import { Landmark, RefreshCw, Wallet } from 'lucide-react';
 import type { Result } from '../utils/cbt';
-import { formatMillions, formatMoney } from '../utils/format';
+import { formatMillions, formatMoney, moneyDifference } from '../utils/format';
 
 /** AAV at signing (A1, scenario-independent) and the selected scenario's totals (spec §6). */
 export const ResultCards: React.FC<{ result: Result }> = ({ result }) => {
-  const diff = result.totals.cbt - result.totals.cash;
+  const diff = moneyDifference(result.totals.cbt, result.totals.cash);
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
       <div className="bg-white p-6 rounded-xl shadow-sm border border-blue-200 ring-4 ring-blue-50">
