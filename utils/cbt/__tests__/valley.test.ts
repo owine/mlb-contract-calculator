@@ -65,4 +65,13 @@ describe('Valley Charge (V1–V6, V10, V11)', () => {
     expect(v.firstSuch).toBe(Y1 + 3);
     expect(v.shortfalls.get(Y1 + 3)).toBeCloseTo(0.01, 9);
   });
+
+  it('V5: a Player Option Year with no Guaranteed Year before it is skipped; the next one is tested against it', () => {
+    expect(valleyOf(build([{ currentSalary: 20, kind: 'player' }])).firstSuch).toBeNull();
+    // Yr 2 against yr 1: figure max(0.8 × 20, 0.75 × 20) = 16, value 10, so the shortfall of 6 falls on yr 1.
+    const v = valleyOf(build([{ currentSalary: 20, kind: 'player' }, { currentSalary: 10, kind: 'player' }]));
+    expect(v.firstSuch).toBe(Y1 + 1);
+    expect(v.figure).toBeCloseTo(16, 9);
+    expect([...v.allocation]).toEqual([[Y1, expect.closeTo(6, 9)]]);
+  });
 });

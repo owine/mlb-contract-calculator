@@ -36,6 +36,37 @@ describe('parseMoney', () => {
   });
 });
 
+describe('formatMoney', () => {
+  it.each([
+    [0, '$0'],
+    [1_234_567, '$1,234,567'],
+    [28_690_024.49, '$28,690,024'],
+    [28_690_024.5, '$28,690,025'],
+    [-1_234.4, '-$1,234'],
+    [-1_234.6, '-$1,235'],
+  ])('rounds %d to whole dollars', (n, text) => expect(formatMoney(n)).toBe(text));
+});
+
+describe('formatMillions', () => {
+  it.each([
+    [0, '$0M'],
+    [20_000_000, '$20M'],
+    [20_500_000, '$20.5M'],
+    [46_081_476.5, '$46.08M'],
+    [12_346_000, '$12.35M'],
+    [999_999_999, '$1,000M'],
+  ])('shows %d with at most two decimals', (n, text) => expect(formatMillions(n)).toBe(text));
+
+  it('writes negative amounts with U+2212, not a hyphen', () => {
+    expect(formatMillions(-20_500_000)).toBe('\u2212$20.5M');
+    expect(formatMillions(-12_346_000)).toBe('\u2212$12.35M');
+  });
+});
+
+describe('moneyInputValue', () => {
+  it('shows an unreadable amount as an empty field', () => expect(moneyInputValue(NaN)).toBe(''));
+});
+
 describe('amounts that round to zero', () => {
   it.each([-0, -9.3e-10, -0.4])('formatMoney drops the minus sign: %d', (n) => expect(formatMoney(n)).toBe('$0'));
   it('formatMoney keeps the sign once the amount rounds to a dollar', () => expect(formatMoney(-0.5)).toBe('-$1'));
