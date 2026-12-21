@@ -86,7 +86,8 @@ export function deferralCosts(input: ContractInput, classes: SeasonClass[]): Def
       }
     }
     unpaidPrincipal = Math.max(0, total - retired);
-    excessCash = Math.max(0, retired - total);
+    // With no principal, no payment can be attributed: all of the cash is excess, as in sequential mode.
+    excessCash = total > 0 ? Math.max(0, retired - total) : sortedPayments.reduce((sum, p) => sum + p.amount, 0);
     for (const pc of pieces) sumInto(costBySeason, pc.season, pc.cost);
   } else {
     // F4(b): attributed equally to each Guaranteed Year; each payment split equally (payment split: [CONV]).
