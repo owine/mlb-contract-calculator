@@ -2,7 +2,7 @@ name: Stale overrides
 
 # Opens an issue once an override in pnpm-workspace.yaml is safe to delete, usually
 # after Renovate merges the parent package's fix. An issue rather than a failed
-# check, so it never blocks a PR.
+# check, so it never blocks a PR. Closes the issue once nothing is stale.
 on:
   schedule:
     - cron: '17 13 * * 1' # Mondays, 13:17 UTC
@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read # checkout
-      issues: write # open or update the issue
+      issues: write # open, update or close the issue
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,14 +35,22 @@ jobs:
       - name: Find stale overrides
         run: scripts/stale-overrides.sh > "$RUNNER_TEMP/stale.md"
 
-      - name: Open or update the issue
+      - name: Open, update or close the issue
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TITLE: Remove stale pnpm overrides
         run: |
+          # Only this workflow's own issue: anyone can open one with the same title.
+          # (`--app github-actions` would be shorter, but gh's filter misses issues.)
+          number=$(gh issue list --state open --json number,title \
+            --search "author:app/github-actions in:title \"$TITLE\"" \
+            --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
           if [ ! -s "$RUNNER_TEMP/stale.md" ]; then
             echo "No stale overrides."
+            if [ -n "$number" ]; then
+              gh issue close "$number" --comment "No stale overrides are left."
+            fi
             exit 0
           fi
           {
@@ -52,8 +60,6 @@ jobs:
             echo
             echo "Then run \`pnpm install --no-frozen-lockfile\` and commit the lockfile. \`scripts/stale-overrides.sh\` repeats this check."
           } > "$RUNNER_TEMP/issue.md"
-          number=$(gh issue list --state open --limit 200 --json number,title \
-            --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
           if [ -n "$number" ]; then
             gh issue edit "$number" --body-file "$RUNNER_TEMP/issue.md"
           else
