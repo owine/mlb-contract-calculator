@@ -11,6 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Coverage:** `pnpm test:coverage` (the CI test step). Covers `utils/` and fails below the thresholds in `vite.config.ts`, which has a separate floor for the engine (`utils/cbt/`).
 - **Type-check:** `pnpm run typecheck` (whole project) and `pnpm run typecheck:engine` (strict, engine + presets); both run in CI
 - **Workflow lint:** `.github/workflows/zizmor.yml` runs zizmor (GitHub Actions security lint) at medium severity and above, as a required check. It is a copy of the fleet's canonical file; see the zizmor section of the `owine/renovate-config` README for running it locally, and for fixing or ignoring a finding. Fix a finding a zizmor bump introduces in a PR to `main`, not on Renovate's branch.
+- **Stale overrides:** `scripts/stale-overrides.sh` lists the `overrides` in `pnpm-workspace.yaml` that are safe to delete (nothing printed: all still needed). `.github/workflows/stale-overrides.yml` runs it weekly and opens an issue when there is one. Keep each override on one line.
 - **Deploy:** `pnpm run deploy` (`cf deploy`; normally Workers Builds deploys every push to `main`)
 
 There is no linter or code formatter. `.editorconfig` sets only editor whitespace rules (UTF-8, LF, 2-space indent, final newline, trimmed trailing whitespace) and the `.nvmrc` exception described under Deployment.
