@@ -25,3 +25,12 @@ preferFrozenLockfile: true
 allowBuilds:
   sharp: false
   workerd: false
+
+# Security override: miniflare and @cloudflare/vite-plugin (dev tooling only)
+# both pin an exact `ws` that is affected by GHSA-rx28-c24h-x234,
+# GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525, so no
+# lockfile refresh can move it. The selector matches vulnerable versions only.
+# Once both depend on a patched `ws`, the weekly stale-overrides.yml workflow
+# opens an issue saying this can be removed.
+overrides:
+  'ws@>=8.0.0 <8.23.4': 8.23.4
